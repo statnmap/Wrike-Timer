@@ -37,7 +37,7 @@ python3 -m venv --system-site-packages .venv
 ## Setting up the token
 
 1. On Wrike: **Settings → Apps & Integrations → API → generate a Permanent Access Token** (personal use, no OAuth app needed).
-2. Then:
+2. Then, from the repo folder:
    ```bash
    .venv/bin/python wrike_timer.py --set-token
    ```
@@ -45,12 +45,20 @@ python3 -m venv --system-site-packages .venv
 
    ⚠️ This command needs a real interactive terminal. If you run it from a non-interactive context (script, passthrough), masked input fails with `EOFError` — use `--set-token --token <value>` instead (the token then appears in plain text in shell history, so only for one-off scripting).
 
+**Token expired or revoked?** The tray menu shows "⚠ Wrike token invalid or expired" and the icon turns yellow: generate a new token, run the command shown in the menu (absolute paths, works from any folder), then quit and restart the app (the token is only read at startup).
+
 **Never share or commit your token.** Everyone using this repo generates their own.
 
 ## Running the app
 
 ```bash
 .venv/bin/python wrike_timer.py
+```
+
+To (re)start it detached from the terminal, so it keeps running after you close it (Linux; the app writes its own log file, so terminal output can be discarded):
+
+```bash
+setsid -f .venv/bin/python wrike_timer.py >/dev/null 2>&1
 ```
 
 The icon appears in the tray. The menu lists the 10 most recently logged tasks; clicking one starts the timer, and the "🔴 ..." entry at the top of the menu stops it and automatically pushes the time to Wrike.

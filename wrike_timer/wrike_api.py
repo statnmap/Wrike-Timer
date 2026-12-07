@@ -18,6 +18,10 @@ class WrikeApiError(Exception):
     pass
 
 
+class WrikeAuthError(WrikeApiError):
+    """The token was rejected (HTTP 401): expired, revoked or wrong."""
+
+
 class WrikeClient:
     def __init__(self, token, session=None):
         self._session = session or requests.Session()
@@ -41,6 +45,9 @@ class WrikeClient:
                 log.warning("Wrike API returned %d for %s %s, retrying in %.1fs", response.status_code, method, path, retry_after)
                 time.sleep(retry_after)
                 continue
+
+            if response.status_code == 401:
+                raise WrikeAuthError(f"{method} {path} -> HTTP 401")
 
             if not response.ok:
                 raise WrikeApiError(f"{method} {path} -> HTTP {response.status_code}: {response.text[:500]}")

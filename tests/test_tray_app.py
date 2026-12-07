@@ -5,7 +5,7 @@ import pytest
 from wrike_timer import tray_app as tray_app_module
 from wrike_timer.state_store import StateStore
 from wrike_timer.tray_app import TrayApp
-from wrike_timer.wrike_api import WrikeApiError
+from wrike_timer.wrike_api import WrikeApiError, WrikeAuthError
 
 CFG = {
     "recent_tasks_limit": 10,
@@ -179,3 +179,21 @@ def test_build_menu_shows_confirmation_entries_with_and_without_start(tmp_path, 
     assert any(label.startswith("⚠ 70h00 — started ") for label in labels)
     assert "⚠ 30h00 — on 2026-10-23" in labels
     assert not any("pending submission" in label for label in labels)
+
+
+def test_auth_error_shows_token_hint_until_a_refresh_succeeds(tmp_path, monkeypatch):
+    app = make_app(tmp_path, monkeypatch)
+    hint = tray_app_module.i18n.t("token_invalid_menu_item", command=tray_app_module.SET_TOKEN_COMMAND)
+
+    def rejected(*args, **kwargs):
+        raise WrikeAuthError("401")
+
+    app.client.get_hours_logged_on = rejected
+    app._refresh_today_total()
+    assert app.auth_error
+    assert hint in [str(item.text) for item in app._build_menu().items]
+
+    app.client.get_hours_logged_on = lambda day: 1.5
+    app._refresh_today_total()
+    assert not app.auth_error
+    assert hint not in [str(item.text) for item in app._build_menu().items]
