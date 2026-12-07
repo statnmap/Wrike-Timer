@@ -1,17 +1,19 @@
 """System tray UI: menu construction, refresh thread, icon rendering."""
 
 import logging
+import sys
 import threading
 import time
 import webbrowser
 from datetime import date
+from pathlib import Path
 
 import pystray
 from PIL import Image, ImageDraw
 
 from . import config, i18n, timer
 from .state_store import StateStore
-from .wrike_api import WrikeApiError, WrikeClient
+from .wrike_api import WrikeApiError, WrikeAuthError, WrikeClient
 
 log = logging.getLogger(__name__)
 
@@ -19,6 +21,9 @@ ICON_SIZE = 64
 COLOR_IDLE = (120, 120, 120, 255)
 COLOR_ACTIVE = (220, 50, 47, 255)
 COLOR_UNCONFIGURED = (200, 160, 0, 255)
+
+# Absolute paths, so the hint shown in the menu works from any directory.
+SET_TOKEN_COMMAND = f"{sys.executable} {Path(__file__).resolve().parent.parent / 'wrike_timer.py'} --set-token"
 
 # A gap this large between two heartbeats while a timer was active means the
 # app (or the machine) wasn't running for a while — suspend, shutdown, crash —
@@ -60,6 +65,7 @@ class TrayApp:
             timer.TimerState.from_dict(self.state["active_timer"]) if self.state.get("active_timer") else None
         )
         self.today_total_hours = None
+        self.auth_error = False
         self.resume_gap_seconds = None
         if self.active_timer:
             gap = timer.detect_resume_gap(self.state.get("last_heartbeat"), time.time(), HEARTBEAT_GAP_WARNING_SECONDS)
@@ -89,8 +95,13 @@ class TrayApp:
         self.state["active_timer"] = self.active_timer.to_dict() if self.active_timer else None
         self.store.save(self.state)
 
+    def _icon_color(self):
+        if self.auth_error:
+            return COLOR_UNCONFIGURED
+        return COLOR_ACTIVE if self.active_timer else COLOR_IDLE
+
     def _refresh_icon_and_menu(self):
-        self.icon.icon = _make_icon(COLOR_ACTIVE if self.active_timer else COLOR_IDLE)
+        self.icon.icon = _make_icon(self._icon_color())
         self.icon.menu = self._build_menu()
         self.icon.update_menu()
 
@@ -102,20 +113,30 @@ class TrayApp:
             )
             tasks_by_id = {t["id"]: t for t in self.client.get_tasks(task_ids)}
             ordered = [tasks_by_id[tid] for tid in task_ids if tid in tasks_by_id]
+        except WrikeAuthError:
+            log.warning("Wrike rejected the token (HTTP 401) while refreshing recent tasks")
+            self.auth_error = True
+            return
         except WrikeApiError:
             log.exception("Failed to refresh recent tasks")
             return
         with self.lock:
+            self.auth_error = False
             self.state["recent_tasks"] = ordered
             self.store.save(self.state)
 
     def _refresh_today_total(self):
         try:
             total = self.client.get_hours_logged_on(date.today().isoformat())
+        except WrikeAuthError:
+            log.warning("Wrike rejected the token (HTTP 401) while refreshing today's total")
+            self.auth_error = True
+            return
         except WrikeApiError:
             log.exception("Failed to refresh today's total hours")
             return
         with self.lock:
+            self.auth_error = False
             self.today_total_hours = total
 
     def _update_heartbeat(self):
@@ -250,6 +271,10 @@ class TrayApp:
     def _build_menu(self):
         items = []
 
+        if self.auth_error:
+            items.append(pystray.MenuItem(i18n.t("token_invalid_menu_item", command=SET_TOKEN_COMMAND), None, enabled=False))
+            items.append(pystray.Menu.SEPARATOR)
+
         if self.today_total_hours is not None:
             hours_label = timer.format_hours(self.today_total_hours)
             items.append(pystray.MenuItem(i18n.t("today_total", hours=hours_label), None, enabled=False))
@@ -338,7 +363,7 @@ def run_unconfigured(cfg):
         icon.stop()
 
     menu = pystray.Menu(
-        pystray.MenuItem(i18n.t("unconfigured_menu_item"), None, enabled=False),
+        pystray.MenuItem(i18n.t("unconfigured_menu_item", command=SET_TOKEN_COMMAND), None, enabled=False),
         pystray.MenuItem(i18n.t("quit"), on_quit),
     )
     icon = pystray.Icon("wrike-timer", _make_icon(COLOR_UNCONFIGURED), i18n.t("unconfigured_icon_title"), menu)

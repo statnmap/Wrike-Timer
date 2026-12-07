@@ -80,8 +80,12 @@ _STRINGS = {
         ),
     },
     "unconfigured_menu_item": {
-        "fr": "⚠ Configuration requise — lancer : wrike_timer.py --set-token",
-        "en": "⚠ Configuration required — run: wrike_timer.py --set-token",
+        "fr": "⚠ Configuration requise — lancer : {command}",
+        "en": "⚠ Configuration required — run: {command}",
+    },
+    "token_invalid_menu_item": {
+        "fr": "⚠ Token Wrike invalide ou expiré — lancer : {command}, puis relancer l'app",
+        "en": "⚠ Wrike token invalid or expired — run: {command}, then restart the app",
     },
     "unconfigured_icon_title": {
         "fr": "Wrike Timer — non configuré",

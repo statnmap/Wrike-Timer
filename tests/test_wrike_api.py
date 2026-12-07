@@ -162,3 +162,11 @@ def test_non_retryable_error_raises_immediately():
     with pytest.raises(wrike_api.WrikeApiError):
         client.get_my_contact_id()
     assert len(session.calls) == 1
+
+
+def test_401_raises_auth_error_without_retry():
+    client, session = make_client([FakeResponse(status_code=401, text="secret body")])
+    with pytest.raises(wrike_api.WrikeAuthError) as excinfo:
+        client.get_my_contact_id()
+    assert len(session.calls) == 1
+    assert "secret body" not in str(excinfo.value)
